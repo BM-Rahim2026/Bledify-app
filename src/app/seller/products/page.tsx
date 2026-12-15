@@ -11,10 +11,10 @@ import { ProductAI } from "@/components/ai/ProductAI";
 import { PostGenerator } from "@/components/ai/PostGenerator";
 import { PageHeader } from "@/components/PageHeader";
 
-type Product = { id: string; name: string; description: string; story: string; price_dzd: number; images: string[]; active: boolean; position: number; category: string; subcategory: string | null; tags: string[]; pay_cod: boolean; pay_card: boolean; deposit_pct: number; blocked?: boolean; block_reason?: string; seller_active?: boolean };
+type Product = { id: string; name: string; description: string; story: string; price_dzd: number; images: string[]; active: boolean; position: number; category: string; subcategory: string | null; tags: string[]; pay_cod: boolean; pay_card: boolean; deposit_pct: number; stock: number | null; blocked?: boolean; block_reason?: string; seller_active?: boolean };
 const fetchProducts = async () =>
   ((await supabase().from("products").select("*").order("position").order("created_at")).data ?? []) as Product[];
-const blank = { name: "", description: "", story: "", price_dzd: 0, images: [] as string[], active: true, category: "food", subcategory: null as string | null, tags: [] as string[], pay_cod: true, pay_card: true, deposit_pct: 0 };
+const blank = { name: "", description: "", story: "", price_dzd: 0, images: [] as string[], active: true, category: "food", subcategory: null as string | null, tags: [] as string[], pay_cod: true, pay_card: true, deposit_pct: 0, stock: null as number | null };
 
 function ProductsInner() {
   const { t, formatDZD } = useI18n();
@@ -49,7 +49,7 @@ function ProductsInner() {
     e.preventDefault();
     if (!edit) return;
     setBusy(true); setErr(null);
-    const row = { name: edit.name, description: edit.description, story: edit.story, price_dzd: edit.price_dzd, images: edit.images, active: edit.active, category: edit.category, subcategory: edit.subcategory && SUBCATEGORIES[edit.category as Category]?.includes(edit.subcategory) ? edit.subcategory : null, pay_cod: edit.pay_cod || !edit.pay_card, pay_card: edit.pay_card || edit.deposit_pct > 0, deposit_pct: edit.deposit_pct };
+    const row = { name: edit.name, description: edit.description, story: edit.story, price_dzd: edit.price_dzd, images: edit.images, active: edit.active, category: edit.category, subcategory: edit.subcategory && SUBCATEGORIES[edit.category as Category]?.includes(edit.subcategory) ? edit.subcategory : null, pay_cod: edit.pay_cod || !edit.pay_card, pay_card: edit.pay_card || edit.deposit_pct > 0, deposit_pct: edit.deposit_pct, stock: edit.stock };
     const sb = supabase();
     const { error } = edit.id
       ? await sb.from("products").update(row).eq("id", edit.id)
@@ -81,6 +81,7 @@ function ProductsInner() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{p.name}</p>
                 <p className="font-bold text-brand">{formatDZD(p.price_dzd)}</p>
+                {p.stock === 0 ? <p className="text-xs font-semibold text-danger">{t("sold_out")}</p> : p.stock != null ? <p className="text-xs text-muted">{t("stock_left", { n: p.stock })}</p> : null}
                 {p.blocked ? <p className="text-xs text-danger" dir="auto">{t("adm_blocked_badge")}{p.block_reason ? ` · ${p.block_reason}` : ""}</p> : null}
               </div>
               {p.blocked ? null : !(p.seller_active ?? p.active) ? <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-muted">{t("hidden")}</span> : null}
@@ -102,7 +103,13 @@ function ProductsInner() {
               onPrice={(price) => setEdit((e) => e && { ...e, price_dzd: price })}
             />
             <Field label={t("product_name")}><Input required value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field label={t("price")}><Input required type="number" min={0} inputMode="numeric" value={edit.price_dzd} onChange={(e) => setEdit({ ...edit, price_dzd: Number(e.target.value) })} /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("price")}><Input required type="number" min={0} inputMode="numeric" value={edit.price_dzd} onChange={(e) => setEdit({ ...edit, price_dzd: Number(e.target.value) })} /></Field>
+              <Field label={t("stock_label")} hint={t("stock_hint")}>
+                <Input type="number" min={0} max={9999} inputMode="numeric" placeholder="∞" value={edit.stock ?? ""}
+                  onChange={(e) => setEdit({ ...edit, stock: e.target.value === "" ? null : Math.max(0, Math.floor(Number(e.target.value))) })} />
+              </Field>
+            </div>
             <Field label={t("category")}>
               <Select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value, subcategory: null })}>
                 {CATEGORIES.map((c) => <option key={c} value={c}>{t(catKey(c))}</option>)}

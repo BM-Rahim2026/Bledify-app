@@ -31,6 +31,9 @@ export function ProductCard({ p, priority = false }: { p: ProductCardData; prior
         {p.review_count ? <RatingSummary rating={p.rating} count={p.review_count} compact /> : null}
         <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><span className="truncate">{t("by_maker", { name: p.shop_name })}</span>{p.shop_verified ? <VerifiedBadge compact /> : null}</p>
         <p className="mb-2 flex items-center gap-1 truncate text-xs text-muted"><Icon name="map" className="h-3.5 w-3.5 shrink-0 text-gold" />{wilaya}</p>
+        {p.stock === 0 ? (
+          <span className="mt-auto inline-flex min-h-9 items-center justify-center rounded-xl bg-stone-100 px-1.5 py-1.5 text-[12.5px] font-semibold text-muted">{t("sold_out")}</span>
+        ) : (
         <button
           type="button"
           onClick={() => { addToCart(p.shop_slug, p.id); setAdded(true); setTimeout(() => setAdded(false), 1600); }}
@@ -39,6 +42,7 @@ export function ProductCard({ p, priority = false }: { p: ProductCardData; prior
           <Icon name={added ? "check" : "cart"} className="h-4 w-4 shrink-0" />
           <span>{added ? t("added") : t("add_to_cart_long")}</span>
         </button>
+        )}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import { useSession } from "@/lib/useSession";
 import { Logo } from "@/components/Logo";
 import { Icon } from "@/components/Icon";
 import { Spinner } from "@/components/ui";
+import { ADMIN_LOAD_ERROR } from "@/components/admin/AdminUI";
 import type { DictKey } from "@/lib/i18n/dict";
 
 type Counts = { applications: number; review_queue: number; reports: number; refunds: number; offers: number; access_requests: number };
@@ -47,6 +48,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setLoadError((e as CustomEvent<string>).detail);
+    window.addEventListener(ADMIN_LOAD_ERROR, on);
+    return () => window.removeEventListener(ADMIN_LOAD_ERROR, on);
+  }, []);
+  useEffect(() => { queueMicrotask(() => setLoadError(null)); }, [path]);
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState("");
 
@@ -126,7 +134,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </aside>
           </div>
         ) : null}
-        <main className="min-w-0 flex-1 px-4 py-5 lg:px-6">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-5 lg:px-6">
+          {loadError ? (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/30 bg-rose-50 p-3 text-sm text-danger" role="alert">
+              <span className="flex-1">{loadError}</span>
+              <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-danger px-3 py-1.5 font-semibold text-white">{t("retry")}</button>
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
     </div>
   );

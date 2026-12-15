@@ -3,7 +3,7 @@ import Image from "next/image";
 import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/useSession";
@@ -31,13 +31,14 @@ export type PublicShop = {
   delivery_home_dzd: number; delivery_desk_dzd: number; delivered_count: number;
   delivery_zones?: DeliveryZones | null; verified?: boolean;
   rating?: number | string | null; review_count?: number; reviews?: Review[];
-  products: { id: string; name: string; description: string; category: string; price_dzd: number; images: string[]; pay_cod?: boolean; pay_card?: boolean; deposit_pct?: number }[];
+  products: { id: string; name: string; description: string; category: string; price_dzd: number; stock?: number | null; images: string[]; pay_cod?: boolean; pay_card?: boolean; deposit_pct?: number }[];
 };
 
 export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; paymentsOn?: boolean }) {
   const { t, lang, formatDZD } = useI18n();
   const user = useSession();
   const path = usePathname();
+  const router = useRouter();
   const [cart, setCartState] = useState<Cart>({});
   const [f, setF] = useState({ name: "", phone: "", wilaya: "", commune: "", address: "", type: "home" as "home" | "desk", note: "" });
   const [busy, setBusy] = useState(false);
@@ -54,7 +55,12 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
   // restore the cart saved before login / from a product page
   useEffect(() => {
     const saved = readCart(shop.slug);
-    const valid = Object.fromEntries(Object.entries(saved).filter(([id]) => shop.products.some((p) => p.id === id)));
+    // keep known, in-stock products; never more than the pieces left
+    const valid = Object.fromEntries(Object.entries(saved).flatMap(([id, n]) => {
+      const p = shop.products.find((x) => x.id === id);
+      if (!p || p.stock === 0) return [];
+      return [[id, p.stock == null ? n : Math.min(n, p.stock)]];
+    }));
     queueMicrotask(() => setCartState(valid));
   }, [shop.slug, shop.products]);
 
@@ -89,7 +95,8 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
   }, [loc]);
 
   const setCart = (fn: (c: Cart) => Cart) => setCartState((c) => { const n = fn(c); writeCart(shop.slug, n); return n; });
-  const qty = (id: string, d: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(99, (c[id] ?? 0) + d)) }));
+  const maxOf = (id: string) => { const s = shop.products.find((p) => p.id === id)?.stock; return s == null ? 99 : Math.min(99, s); };
+  const qty = (id: string, d: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(maxOf(id), (c[id] ?? 0) + d)) }));
 
   const lines = shop.products.filter((p) => cart[p.id] > 0);
   const subtotal = lines.reduce((s, p) => s + p.price_dzd * cart[p.id], 0);
@@ -122,7 +129,11 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
         }),
       });
       const body = await res.json();
-      if (!res.ok) { setErr(t((body.error as DictKey) || "error")); return; }
+      if (!res.ok) {
+        setErr(t((body.error as DictKey) || "error"));
+        if (body.error === "err_out_of_stock") router.refresh(); // reload pieces left; the cart is capped again
+        return;
+      }
       writeCart(shop.slug, {});
       // remember delivery details for next time
       void supabase().auth.updateUser({ data: { full_name: f.name, phone: f.phone, wilaya: f.wilaya, commune: f.commune } });
@@ -205,11 +216,13 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
                 <p className="mt-2 line-clamp-2 text-sm font-semibold leading-snug">{p.name}</p>
                 <p className="mb-2 font-bold text-brand">{formatDZD(p.price_dzd)}</p>
                 <div className="mt-auto">
-                {cart[p.id] ? (
+                {p.stock === 0 ? (
+                  <p className="rounded-xl bg-stone-100 py-2 text-center text-sm font-semibold text-muted">{t("sold_out")}</p>
+                ) : cart[p.id] ? (
                   <div className="flex items-center justify-between rounded-xl border border-brand bg-brand-soft">
                     <button type="button" className="px-3 py-2 text-lg" onClick={() => qty(p.id, -1)} aria-label="-">−</button>
                     <span className="font-bold">{cart[p.id]}</span>
-                    <button type="button" className="px-3 py-2 text-lg" onClick={() => qty(p.id, 1)} aria-label="+">+</button>
+                    <button type="button" className="px-3 py-2 text-lg disabled:opacity-30" disabled={cart[p.id] >= maxOf(p.id)} onClick={() => qty(p.id, 1)} aria-label="+">+</button>
                   </div>
                 ) : (
                   <Button size="sm" variant="secondary" className="w-full" onClick={() => qty(p.id, 1)}>+ {t("add_to_cart")}</Button>

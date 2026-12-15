@@ -8,7 +8,9 @@ import { formatDate } from "@/lib/format";
 import { PublicHeader } from "@/components/PublicHeader";
 import { PublicNav } from "@/components/PublicNav";
 import { Card, Spinner, StatusPill } from "@/components/ui";
-import type { OrderItem } from "@/lib/orders";
+import { errorKey, type OrderItem } from "@/lib/orders";
+import { toast } from "@/components/Toast";
+import type { DictKey } from "@/lib/i18n/dict";
 import { Icon } from "@/components/Icon";
 import { Stars } from "@/components/trust/Trust";
 import { ReportButton } from "@/components/ReportButton";
@@ -93,6 +95,15 @@ export default function MyOrders() {
                     <button type="button" disabled={paying === o.id} onClick={() => pay(o)} className="mt-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
                       {paying === o.id ? t("pay_redirecting") : t("pay_now", { amount: formatDZD(o.amount_online_dzd) })}
                     </button>
+                  ) : null}
+                  {o.status === "new" || o.status === "pending" ? (
+                    <button type="button" className="mt-2 ms-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-danger hover:bg-rose-50"
+                      onClick={async () => {
+                        if (!confirm(t("cancel_order_confirm", { number: o.number }))) return;
+                        const { error } = await supabase().rpc("cancel_my_order", { p_order: o.id });
+                        if (error) toast(t(errorKey(error) as DictKey), "error");
+                        else { toast(t("cancel_order_done")); void load(); }
+                      }}>{t("cancel_order")}</button>
                   ) : null}
                   {o.status === "delivered" ? (
                     <div className="mt-3 space-y-2 border-t border-line pt-3">

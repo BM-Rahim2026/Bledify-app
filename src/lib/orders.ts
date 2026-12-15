@@ -43,6 +43,8 @@ export const itemsTotal = (items: OrderItem[]) =>
 /** Supabase error → i18n key. */
 export function errorKey(e: { code?: string; message?: string } | null | undefined): string {
   if (!e) return "error";
+  if (e.message === "OUT_OF_STOCK") return "err_out_of_stock";
+  if (e.message === "ORDER_NOT_CANCELLABLE") return "err_not_cancellable";
   if (e.code === "P0409" || e.message === "DUPLICATE_ORDER") return e.message === "DUPLICATE_ORDER" ? "err_duplicate" : "err_not_new";
   if (e.code === "P0429") return "err_rate";
   if (e.message === "INVALID_PHONE") return "err_phone";

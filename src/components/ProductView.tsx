@@ -19,7 +19,7 @@ import { minFee, type DeliveryZones } from "@/lib/delivery";
 import { RatingSummary, ReviewList, VerifiedBadge, type Review } from "@/components/trust/Trust";
 
 export type PublicProduct = {
-  id: string; name: string; description: string; story?: string; tags?: string[]; price_dzd: number; images: string[]; category: string;
+  id: string; name: string; description: string; story?: string; tags?: string[]; price_dzd: number; stock?: number | null; images: string[]; category: string;
   pay_cod?: boolean; pay_card?: boolean; deposit_pct?: number; subcategory?: string | null;
   shop: {
     name: string; slug: string; wilaya: string; description: string; delivery_home_dzd: number; delivery_desk_dzd: number;
@@ -36,6 +36,8 @@ export function ProductView({ p, offers = [] }: { p: PublicProduct; offers?: Off
   const [img, setImg] = useState(0);
   const [qty, setQty] = useState(1);
 
+  const max = p.stock == null ? 99 : Math.min(99, p.stock);
+  const soldOut = p.stock === 0;
   function order() {
     addToCart(p.shop.slug, p.id, qty);
     router.push(`/s/${p.shop.slug}#order`);
@@ -95,8 +97,10 @@ export function ProductView({ p, offers = [] }: { p: PublicProduct; offers?: Off
           ) : null}
 
           <div className="mt-6 hidden items-center gap-3 md:flex">
-            <Qty qty={qty} setQty={setQty} />
+            {soldOut ? <p className="flex-1 rounded-xl bg-stone-100 py-3 text-center font-semibold text-muted">{t("sold_out")}</p> : <>
+            <Qty qty={qty} setQty={setQty} max={max} />
             <Button className="flex-1 text-lg" onClick={order}>{t("order_this")} · {formatDZD(p.price_dzd * qty)}</Button>
+            </>}
           </div>
 
           <Link href={`/s/${p.shop.slug}`} className="mt-6 flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:shadow-sm">
@@ -128,21 +132,23 @@ export function ProductView({ p, offers = [] }: { p: PublicProduct; offers?: Off
       ) : null}
 
       <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-line bg-surface/95 p-3 backdrop-blur md:hidden">
-        <Qty qty={qty} setQty={setQty} />
+        {soldOut ? <p className="flex-1 rounded-xl bg-stone-100 py-3 text-center font-semibold text-muted">{t("sold_out")}</p> : <>
+        <Qty qty={qty} setQty={setQty} max={max} />
         <Button className="min-w-0 flex-1 whitespace-nowrap px-3" onClick={order}>
           {t("order_this")}<span className="opacity-80">·</span>{formatDZD(p.price_dzd * qty)}
         </Button>
+        </>}
       </div>
     </div>
   );
 }
 
-function Qty({ qty, setQty }: { qty: number; setQty: (n: number) => void }) {
+function Qty({ qty, setQty, max = 99 }: { qty: number; setQty: (n: number) => void; max?: number }) {
   return (
     <div className="flex items-center rounded-xl border border-line bg-surface">
       <button type="button" className="px-3 py-2.5 text-lg" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="-">−</button>
       <span className="w-6 text-center font-bold">{qty}</span>
-      <button type="button" className="px-3 py-2.5 text-lg" onClick={() => setQty(Math.min(99, qty + 1))} aria-label="+">+</button>
+      <button type="button" className="px-3 py-2.5 text-lg disabled:opacity-30" onClick={() => setQty(Math.min(max, qty + 1))} disabled={qty >= max} aria-label="+">+</button>
     </div>
   );
 }

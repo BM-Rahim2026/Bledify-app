@@ -4,6 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { Icon } from "@/components/Icon";
+import { toast } from "@/components/Toast";
+import { translate, type DictKey, type Lang } from "@/lib/i18n/dict";
+
+// Failed loads are shown by the admin layout (banner + retry), failed actions by a pop-up.
+export const ADMIN_LOAD_ERROR = "bledify:admin-load-error";
+const lang = (): Lang => (typeof document !== "undefined" && document.documentElement.lang === "ar" ? "ar" : "fr");
+const errText = (e: { message?: string; code?: string }) =>
+  translate(lang(), (e.message === "NOT_ADMIN" ? "adm_err_not_admin" : e.code === "PGRST301" || /JWT/i.test(e.message ?? "") ? "adm_err_session" : "adm_err_action") as DictKey);
 
 /** Calls an admin RPC and keeps its result; `reload` calls it again. */
 export function useAdminRpc<T>(fn: string, args: Record<string, unknown>) {
@@ -13,7 +21,8 @@ export function useAdminRpc<T>(fn: string, args: Record<string, unknown>) {
   const reload = useCallback(async () => {
     const { data: d, error: e } = await supabase().rpc(fn, JSON.parse(key));
     setError(Boolean(e));
-    setData((d ?? null) as T | null);
+    if (e) window.dispatchEvent(new CustomEvent(ADMIN_LOAD_ERROR, { detail: errText(e) }));
+    else setData((d ?? null) as T | null);
   }, [fn, key]);
   useEffect(() => { queueMicrotask(() => void reload()); }, [reload]);
   return { data, error, reload };
@@ -22,6 +31,7 @@ export function useAdminRpc<T>(fn: string, args: Record<string, unknown>) {
 /** Runs an admin action, then reloads. Returns whether it worked. */
 export async function adminCall(fn: string, args: Record<string, unknown>): Promise<boolean> {
   const { error } = await supabase().rpc(fn, args);
+  if (error) toast(errText(error), "error");
   return !error;
 }
 
@@ -123,7 +133,7 @@ export function DataTable<T>({ rows, cols, rowKey, href, pageSize = 25, filename
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
-        <span>{t("adm_rows", { n: rows.length })}</span>
+        <span>{t("adm_rows", { n: rows.length })}{rows.length >= 200 ? ` · ${t("adm_rows_capped")}` : ""}</span>
         {cols.some((c) => c.csv) ? <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-semibold text-ink"><Icon name="arrow" className="h-3.5 w-3.5 rotate-90" />CSV</button> : null}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">

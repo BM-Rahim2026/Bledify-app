@@ -819,3 +819,32 @@ test("no ready meals: removed subcategories are refused", { skip }, async () => 
   const [{ id }] = await as(A, () => q("insert into public.products (shop_id,name,price_dzd,category,subcategory) values ($1,'Makrout',900,'food','trad_cakes') returning id", [shopA]));
   await q("delete from public.products where id=$1", [id]);
 });
+
+test("stock: one-off pieces cannot be sold twice; cancelling gives them back", { skip }, async () => {
+  await as(A, () => q("update public.products set stock = 1 where id = $1", [p1]));
+  const o = await placeOrder({ phone: "0550000951", ip: "", customer: B });
+  assert.equal((await q("select stock from public.products where id=$1", [p1]))[0].stock, 0);
+  assert.equal(await code(placeOrder({ phone: "0550000952", ip: "", customer: B })), "P0409"); // sold out
+  const [{ p }] = await as(B, () => q("select public.public_product($1) p", [p1]));
+  assert.equal(p.stock, 0);
+  await as(A, () => q("select public.set_order_status($1,'cancelled')", [o.id]));
+  assert.equal((await q("select stock from public.products where id=$1", [p1]))[0].stock, 1);
+  await as(A, () => q("select public.set_order_status($1,'confirmed')", [o.id])).catch(() => {});
+  await as(A, () => q("update public.products set stock = null where id = $1", [p1]));
+});
+
+test("buyers cancel their own order until the shop confirms it", { skip }, async () => {
+  const o = await placeOrder({ phone: "0550000953", ip: "", customer: B });
+  assert.equal(await code(as(A, () => q("select public.cancel_my_order($1)", [o.id]))), "P0409"); // not the buyer
+  await as(B, () => q("select public.cancel_my_order($1)", [o.id]));
+  assert.equal((await q("select status from public.orders where id=$1", [o.id]))[0].status, "cancelled");
+  const [{ n }] = await as(A, () => q("select public.my_notifications() n"));
+  assert.ok(n.some((x) => x.kind === "order_cancelled_by_buyer" && x.params.number === o.number));
+  const [{ nb }] = await as(B, () => q("select public.my_notifications() nb"));
+  assert.ok(!nb.some((x) => x.kind === "order_cancelled" && x.params.number === o.number));
+  const o2 = await placeOrder({ phone: "0550000954", ip: "", customer: B });
+  await as(A, () => q("select public.set_order_status($1,'confirmed')", [o2.id]));
+  assert.equal(await code(as(B, () => q("select public.cancel_my_order($1)", [o2.id]))), "P0409"); // too late
+  // commission terms are private
+  assert.equal(await code(as(B, () => q("select public.payout_terms($1)", [shopA]))), "42501");
+});

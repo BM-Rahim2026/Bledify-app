@@ -143,6 +143,15 @@ https://claude.ai/artifact/27UBTGXDXnza87jbCa87r8
   redeem_invite, my_settings for accounts). Server pages read with `serverSupabase()` (the member's session).
   `/api/health` reports `masked`.
 
+## Stock, buyer cancel, robustness (0028)
+- `products.stock` (null = made to order, number = pieces left): trigger `orders_take_stock` on every order insert
+  (OUT_OF_STOCK, P0409 → `err_out_of_stock`), `orders_give_back_stock` when an order becomes cancelled/returned.
+  Shown as "Épuisé" / quantity caps in cards, product page, shop order form; seller sets it in the product form.
+- `cancel_my_order` (buyer, status new only; shop notified `order_cancelled_by_buyer`). `payout_terms` only for the
+  shop owner / admins / the database. FK + date indexes.
+- Admin: failed loads → banner with retry in the layout (`ADMIN_LOAD_ERROR`), failed `adminCall` → error pop-up;
+  long lists note they are capped. Branded `not-found.tsx` / `error.tsx`; security headers in `next.config.ts`.
+
 ## Payments (marketplace, 0010)
 - Bledify collects every payment (escrow), then pays the shop. Per product: `pay_cod`, `pay_card`,
   `deposit_pct` (online deposit for made-to-order items). `place_order(..., p_payment_method)` computes

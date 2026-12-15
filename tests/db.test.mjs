@@ -848,3 +848,25 @@ test("buyers cancel their own order until the shop confirms it", { skip }, async
   // commission terms are private
   assert.equal(await code(as(B, () => q("select public.payout_terms($1)", [shopA]))), "42501");
 });
+
+test("admin lists page through everything without gaps or repeats", { skip }, async () => {
+  await q("insert into public.admins (user_id) values ($1) on conflict do nothing", [B]);
+  // 250 recorded orders with the same timestamp (worst case for paging)
+  await q(`insert into public.orders (owner_id, shop_id, customer_name, phone, wilaya, items, source, created_at)
+           select $1, $2, 'Client ' || g, '0550' || lpad(g::text, 6, '0'), '16 - Alger', '[]'::jsonb, 'manual', '2026-01-01'
+           from generate_series(1, 250) g`, [A, shopA]);
+  const seen = new Set();
+  let total = 0;
+  for (let off = 0; ; off += 100) {
+    const [{ r }] = await as(B, () => q("select public.admin_orders('', '', '', $1) r", [off]));
+    r.forEach((o) => seen.add(o.id));
+    total += r.length;
+    if (r.length < 100) break;
+  }
+  const [{ n }] = await q("select count(*)::int n from public.orders");
+  assert.equal(total, n);
+  assert.equal(seen.size, n);
+  assert.equal(await code(as(A, () => q("select public.admin_orders('', '', '', 0)"))), "42501");
+  await q("delete from public.orders where source = 'manual' and created_at = '2026-01-01'");
+  await q("delete from public.admins");
+});

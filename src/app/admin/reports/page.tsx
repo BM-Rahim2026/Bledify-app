@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { payLabel } from "@/lib/orders";
 import { Button, Spinner } from "@/components/ui";
-import { Chips, Empty, Pill, adminCall, useAdminRpc } from "@/components/admin/AdminUI";
+import { Chips, Empty, Pill, adminCall, LoadMore, useAdminList } from "@/components/admin/AdminUI";
 import type { DictKey } from "@/lib/i18n/dict";
 
 type R = {
@@ -23,7 +23,7 @@ export default function AdminReports() {
   const { t, lang, formatDZD } = useI18n();
   const [status, setStatus] = useState<S>("open");
   const [kind, setKind] = useState<K>("");
-  const { data, reload } = useAdminRpc<R[]>("admin_reports", { p_status: status, p_kind: kind });
+  const { data, reload, more, loadMore, busy } = useAdminList<R>("admin_reports", { p_status: status, p_kind: kind });
   const [notes, setNotes] = useState<Record<number, string>>({});
   async function resolve(r: R, st: "resolved" | "dismissed" | "open") {
     if (await adminCall("admin_resolve_report", { p_report: r.id, p_status: st, p_resolution: notes[r.id] ?? "" })) await reload();
@@ -76,6 +76,7 @@ export default function AdminReports() {
           ))}
         </ul>
       )}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

@@ -150,7 +150,8 @@ https://claude.ai/artifact/27UBTGXDXnza87jbCa87r8
 - `cancel_my_order` (buyer, status new only; shop notified `order_cancelled_by_buyer`). `payout_terms` only for the
   shop owner / admins / the database. FK + date indexes.
 - Admin: failed loads → banner with retry in the layout (`ADMIN_LOAD_ERROR`), failed `adminCall` → error pop-up;
-  long lists note they are capped. Branded `not-found.tsx` / `error.tsx`; security headers in `next.config.ts`.
+  long lists page by 100 (0029: `admin_orders/shops/products/customers/reviews/reports(..., p_offset)`, stable
+  order created_at + id; `useAdminList` + `LoadMore` in AdminUI, `reload` refreshes every page shown). Branded `not-found.tsx` / `error.tsx`; security headers in `next.config.ts`.
 
 ## Payments (marketplace, 0010)
 - Bledify collects every payment (escrow), then pays the shop. Per product: `pay_cod`, `pay_card`,

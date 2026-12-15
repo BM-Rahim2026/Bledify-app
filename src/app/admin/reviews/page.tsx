@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/format";
 import { Stars } from "@/components/trust/Trust";
 import { Spinner } from "@/components/ui";
-import { Chips, Empty, Pill, adminCall, useAdminRpc } from "@/components/admin/AdminUI";
+import { Chips, Empty, Pill, adminCall, LoadMore, useAdminList } from "@/components/admin/AdminUI";
 
 type Row = { id: string; author: string; rating: number; comment: string; hidden: boolean; created_at: string;
   product: { id: string; name: string }; shop: { name: string; slug: string } };
@@ -15,7 +15,7 @@ type F = "" | "low" | "hidden";
 export default function AdminReviews() {
   const { t, lang } = useI18n();
   const [f, setF] = useState<F>("");
-  const { data, reload } = useAdminRpc<Row[]>("admin_reviews", { p_filter: f });
+  const { data, reload, more, loadMore, busy } = useAdminList<Row>("admin_reviews", { p_filter: f });
   return (
     <div className="space-y-3">
       <Chips value={f} onChange={setF} options={[{ key: "", label: t("all") }, { key: "low", label: t("adm_f_low") }, { key: "hidden", label: t("adm_f_hidden_reviews") }]} />
@@ -35,6 +35,7 @@ export default function AdminReviews() {
           ))}
         </ul>
       )}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

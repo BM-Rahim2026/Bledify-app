@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { PAYMENT_STATUSES, SETTABLE, payLabel } from "@/lib/orders";
 import { Select, Spinner, StatusPill } from "@/components/ui";
-import { DataTable, Pill, SearchInput, useAdminRpc, type Col } from "@/components/admin/AdminUI";
+import { DataTable, Pill, SearchInput, LoadMore, useAdminList, type Col } from "@/components/admin/AdminUI";
 import type { DictKey } from "@/lib/i18n/dict";
 
 type Row = {
@@ -20,7 +20,7 @@ export default function AdminOrders() {
   const [status, setStatus] = useState("");
   const [pay, setPay] = useState("");
   useEffect(() => { queueMicrotask(() => setQ(new URLSearchParams(window.location.search).get("q") ?? "")); }, []);
-  const { data } = useAdminRpc<Row[]>("admin_orders", { p_q: q ?? "", p_status: status, p_payment: pay });
+  const { data, more, loadMore, busy } = useAdminList<Row>("admin_orders", { p_q: q ?? "", p_status: status, p_payment: pay });
   const onSearch = useCallback((v: string) => setQ(v), []);
   const payTone = (s: string) => (s === "paid" ? "ok" : s === "refund_due" || s === "failed" ? "danger" : s === "pending" ? "warn" : "muted") as "ok" | "danger" | "warn" | "muted";
   const cols: Col<Row>[] = [
@@ -48,6 +48,7 @@ export default function AdminOrders() {
         </Select>
       </div>
       {!data ? <div className="py-16 text-center"><Spinner /></div> : <DataTable rows={data} cols={cols} rowKey={(o) => o.id} href={(o) => `/admin/orders/${o.id}`} filename="commandes" />}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

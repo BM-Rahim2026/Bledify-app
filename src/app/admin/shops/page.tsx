@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/format";
 import { ShopLogo, type LogoConfig } from "@/components/ShopLogo";
 import { VerifiedBadge } from "@/components/trust/Trust";
 import { Spinner } from "@/components/ui";
-import { Chips, DataTable, Pill, SearchInput, useAdminRpc, type Col } from "@/components/admin/AdminUI";
+import { Chips, DataTable, Pill, SearchInput, LoadMore, useAdminList, type Col } from "@/components/admin/AdminUI";
 
 type Row = {
   id: string; name: string; slug: string; wilaya: string; verified: boolean; suspended: boolean; is_demo: boolean;
@@ -20,7 +20,7 @@ export default function AdminShops() {
   const [q, setQ] = useState("");
   const [f, setF] = useState<F | null>(null);
   useEffect(() => { queueMicrotask(() => setF((new URLSearchParams(window.location.search).get("f") as F | null) ?? "")); }, []);
-  const { data } = useAdminRpc<Row[]>("admin_shops", { p_q: q, p_filter: f ?? "" });
+  const { data, more, loadMore, busy } = useAdminList<Row>("admin_shops", { p_q: q, p_filter: f ?? "" });
   const onSearch = useCallback((v: string) => setQ(v), []);
   const wil = (s: Row) => wilayaLabel(s.wilaya, lang).replace(/^\d+ - /, "") || "—";
   const cols: Col<Row>[] = [
@@ -48,6 +48,7 @@ export default function AdminShops() {
         { key: "", label: t("all") }, { key: "pending", label: t("adm_f_pending") }, { key: "rejected", label: t("adm_f_rejected") }, { key: "unverified", label: t("adm_f_unverified") },
         { key: "verified", label: t("adm_f_verified") }, { key: "suspended", label: t("adm_f_suspended") }, { key: "demo", label: t("adm_f_demo") }]} />
       {!data ? <div className="py-16 text-center"><Spinner /></div> : <DataTable rows={data} cols={cols} rowKey={(s) => s.id} href={(s) => `/admin/shops/${s.id}`} filename="boutiques" />}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

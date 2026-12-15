@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/format";
 import { CATEGORIES, catKey, subKey } from "@/lib/categories";
 import { Button, Select, Spinner } from "@/components/ui";
-import { Chips, DataTable, Pill, SearchInput, adminCall, useAdminRpc, type Col } from "@/components/admin/AdminUI";
+import { Chips, DataTable, Pill, SearchInput, adminCall, LoadMore, useAdminList, type Col } from "@/components/admin/AdminUI";
 
 type Row = {
   id: string; name: string; price_dzd: number; image: string; category: string; subcategory: string | null;
@@ -24,7 +24,7 @@ export default function AdminProducts() {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [reason, setReason] = useState("");
   useEffect(() => { queueMicrotask(() => setQ(new URLSearchParams(window.location.search).get("q") ?? "")); }, []);
-  const { data, reload } = useAdminRpc<Row[]>("admin_products", { p_q: q ?? "", p_category: cat, p_filter: f });
+  const { data, reload, more, loadMore, busy } = useAdminList<Row>("admin_products", { p_q: q ?? "", p_category: cat, p_filter: f });
   const onSearch = useCallback((v: string) => setQ(v), []);
 
   async function bulk(block: boolean) {
@@ -65,6 +65,7 @@ export default function AdminProducts() {
         </div>
       ) : null}
       {!data ? <div className="py-16 text-center"><Spinner /></div> : <DataTable rows={data} cols={cols} rowKey={(p) => p.id} filename="produits" selectable selected={sel} onSelect={setSel} />}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

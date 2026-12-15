@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { formatDate } from "@/lib/format";
 import { Spinner } from "@/components/ui";
-import { Chips, DataTable, Pill, SearchInput, useAdminRpc, type Col } from "@/components/admin/AdminUI";
+import { Chips, DataTable, Pill, SearchInput, LoadMore, useAdminList, type Col } from "@/components/admin/AdminUI";
 
 type Row = { id: string; email: string; name: string | null; phone: string | null; created_at: string; confirmed: boolean;
   orders: number; delivered: number; refused: number; spent: number; last_order: string | null; shop: { id: string; name: string } | null; blocked: boolean };
@@ -15,7 +15,7 @@ export default function AdminCustomers() {
   const { t, lang, formatDZD } = useI18n();
   const [q, setQ] = useState("");
   const [f, setF] = useState<F>("");
-  const { data } = useAdminRpc<Row[]>("admin_customers", { p_q: q, p_filter: f });
+  const { data, more, loadMore, busy } = useAdminList<Row>("admin_customers", { p_q: q, p_filter: f });
   const onSearch = useCallback((v: string) => setQ(v), []);
   const cols: Col<Row>[] = [
     { key: "name", label: t("customer_name"), sort: (c) => (c.name ?? c.email).toLowerCase(), csv: (c) => c.name ?? "", render: (c) => (
@@ -40,6 +40,7 @@ export default function AdminCustomers() {
       <SearchInput onSearch={onSearch} />
       <Chips value={f} onChange={setF} options={[{ key: "", label: t("all") }, { key: "buyers", label: t("adm_f_buyers") }, { key: "sellers", label: t("adm_f_sellers") }, { key: "risky", label: t("adm_f_risky") }, { key: "blocked", label: t("adm_f_blocked_users") }]} />
       {!data ? <div className="py-16 text-center"><Spinner /></div> : <DataTable rows={data} cols={cols} rowKey={(c) => c.id} href={(c) => `/admin/customers/${c.id}`} filename="comptes" />}
+      {data ? <LoadMore more={more} busy={busy} onClick={() => void loadMore()} /> : null}
     </div>
   );
 }

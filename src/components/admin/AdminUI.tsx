@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { Icon } from "@/components/Icon";
@@ -26,6 +26,61 @@ export function useAdminRpc<T>(fn: string, args: Record<string, unknown>) {
   }, [fn, key]);
   useEffect(() => { queueMicrotask(() => void reload()); }, [reload]);
   return { data, error, reload };
+}
+
+export const ADMIN_PAGE = 100;
+
+/**
+ * A paged admin list (functions taking p_offset, 100 rows a page, newest first).
+ * `loadMore` appends the next page; `reload` refreshes every page already shown (after an action).
+ */
+export function useAdminList<T>(fn: string, args: Record<string, unknown>) {
+  const [data, setData] = useState<T[] | null>(null);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const key = JSON.stringify(args);
+  const shown = useRef(ADMIN_PAGE);
+  const fetchPage = useCallback(async (offset: number) => {
+    const { data: d, error: e } = await supabase().rpc(fn, { ...JSON.parse(key), p_offset: offset });
+    if (e) { window.dispatchEvent(new CustomEvent(ADMIN_LOAD_ERROR, { detail: errText(e) })); return null; }
+    return (d ?? []) as T[];
+  }, [fn, key]);
+  const reload = useCallback(async () => {
+    const rows: T[] = [];
+    for (let off = 0; off < shown.current; off += ADMIN_PAGE) {
+      const page = await fetchPage(off);
+      if (!page) return;
+      rows.push(...page);
+      if (page.length < ADMIN_PAGE) { setMore(false); setData(rows); return; }
+    }
+    setMore(true); setData(rows);
+  }, [fetchPage]);
+  // new filters / search: back to the first page
+  useEffect(() => { shown.current = ADMIN_PAGE; queueMicrotask(() => void reload()); }, [reload]);
+  const loadMore = useCallback(async () => {
+    setBusy(true);
+    const page = await fetchPage(shown.current);
+    setBusy(false);
+    if (!page) return;
+    shown.current += ADMIN_PAGE;
+    setData((d) => [...(d ?? []), ...page]);
+    setMore(page.length === ADMIN_PAGE);
+  }, [fetchPage]);
+  return { data, reload, more, loadMore, busy };
+}
+
+/** "Load the next 100" under a paged list. */
+export function LoadMore({ more, busy, onClick }: { more: boolean; busy: boolean; onClick: () => void }) {
+  const { t } = useI18n();
+  if (!more) return null;
+  return (
+    <div className="flex justify-center pt-2">
+      <button type="button" disabled={busy} onClick={onClick}
+        className="rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold hover:bg-sand disabled:opacity-60">
+        {busy ? t("sending") : t("adm_load_more", { n: ADMIN_PAGE })}
+      </button>
+    </div>
+  );
 }
 
 /** Runs an admin action, then reloads. Returns whether it worked. */
@@ -133,7 +188,7 @@ export function DataTable<T>({ rows, cols, rowKey, href, pageSize = 25, filename
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
-        <span>{t("adm_rows", { n: rows.length })}{rows.length >= 200 ? ` · ${t("adm_rows_capped")}` : ""}</span>
+        <span>{t("adm_rows", { n: rows.length })}</span>
         {cols.some((c) => c.csv) ? <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-semibold text-ink"><Icon name="arrow" className="h-3.5 w-3.5 rotate-90" />CSV</button> : null}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">

@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useI18n, LangSwitch } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase/client";
 import { WILAYAS, wilayaLabel, wilayaValue } from "@/lib/wilayas";
@@ -11,7 +10,6 @@ import { Button, Field, Input, Select, Textarea } from "@/components/ui";
 /** "Bledify is invite-only": enter a code, sign in, or ask for an invitation. */
 export function InviteGate({ code: initial, error, reason, next }: { code: string; error: string; reason: string; next: string }) {
   const { t, lang } = useI18n();
-  const router = useRouter();
   const [code, setCode] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(error === "invalid");
@@ -30,8 +28,8 @@ export function InviteGate({ code: initial, error, reason, next }: { code: strin
     // keep where the person was going (e.g. the seller sign-up link)
     const to = safeNext.startsWith("/signup") && body.next !== "/" ? `${safeNext}${safeNext.includes("?") ? "&" : "?"}invited=1`
       : body.next === "/" && safeNext ? safeNext : body.next ?? "/";
-    router.replace(to);
-    router.refresh();
+    // full page load: the new pass cookie must reach the server, and nothing prefetched before may be reused
+    window.location.assign(to);
   }
 
   return (

@@ -31,8 +31,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" | "forgot" | "rese
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
         if (error) { setMsg({ ok: false, text: t("bad_login") }); return; }
         const isSeller = data.user?.user_metadata?.role === "seller";
-        router.replace(safeNext || (isSeller ? "/seller" : "/"));
-        router.refresh();
+        // full page load: pages prefetched while signed out (redirects to /invite) must not be reused
+        window.location.assign(safeNext || (isSeller ? "/seller" : "/"));
       } else if (mode === "signup") {
         const dest = role === "seller" ? "/seller" : safeNext || "/";
         const { data, error } = await sb.auth.signUp({
@@ -43,7 +43,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" | "forgot" | "rese
           },
         });
         if (error) { setMsg({ ok: false, text: error.message }); return; }
-        if (data.session) { router.replace(dest); router.refresh(); }
+        if (data.session) window.location.assign(dest); // full load, see login above
         else setMsg({ ok: true, text: t("check_email") });
       } else if (mode === "forgot") {
         await sb.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/callback?next=/reset` });

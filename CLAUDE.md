@@ -193,4 +193,11 @@ https://claude.ai/artifact/27UBTGXDXnza87jbCa87r8
 - `npm run dev` — local dev (needs `.env.local`, see `.env.example`)
 - `npm run lint`, `npm run typecheck`
 - `TEST_DATABASE_URL=postgres://… npm run test:db` — SQL rules against a scratch Postgres
+- `E2E_DATABASE_URL=postgres://… npm run test:e2e` — browser tests (Playwright, `tests/e2e/*.spec.ts`): builds the app
+  into `.next-e2e` and runs it against `tests/e2e/fake-supabase.mjs` (PostgREST + GoTrue subset on a real Postgres:
+  same roles, RLS and `gate_request` as production; any password works). The database is wiped, migrated and
+  seeded from `tests/e2e/seed.sql` (admin / seller / buyer / outsider `@e2e.test`, shop `atelier-e2e`, code TEST2345).
+  CI runs it in the `e2e` job. `E2E_DEBUG=1` logs every request the fake server gets.
+- After login / sign-up / entering a code the app does a full page load (`window.location.assign`): a client-side
+  navigation could reuse a page prefetched while signed out (a redirect to /invite).
 - New schema change → add `supabase/migrations/000N_name.sql` (never edit an applied one)

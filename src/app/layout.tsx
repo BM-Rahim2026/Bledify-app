@@ -3,6 +3,7 @@ import { DM_Serif_Display, Plus_Jakarta_Sans, Noto_Naskh_Arabic, Noto_Sans_Arabi
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
 import { Toaster } from "@/components/Toast";
+import { ErrorReporter } from "@/components/ErrorReporter";
 import { getLang } from "@/lib/i18n/server";
 
 const dmSerif = DM_Serif_Display({ weight: "400", subsets: ["latin"], variable: "--font-dm-serif" });
@@ -32,7 +33,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${dmSerif.variable} ${jakarta.variable} ${naskh.variable} ${notoArabic.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <I18nProvider initial={lang}>{children}<Toaster /></I18nProvider>
+        <I18nProvider initial={lang}>{children}<Toaster /><ErrorReporter /></I18nProvider>
       </body>
     </html>
   );

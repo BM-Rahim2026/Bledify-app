@@ -870,3 +870,24 @@ test("admin lists page through everything without gaps or repeats", { skip }, as
   await q("delete from public.orders where source = 'manual' and created_at = '2026-01-01'");
   await q("delete from public.admins");
 });
+
+test("error log: grouped, counted, reopened, team only", { skip }, async () => {
+  const log = (extra = {}) => as("service", () => q("select public.log_app_error($1::jsonb)",
+    [JSON.stringify({ fingerprint: "abcdef1234", source: "server", message: "TypeError: x is undefined", path: "/explore", ...extra })]));
+  await log(); await log({ user_id: A }); await log({ user_id: B });
+  assert.equal(await code(as(A, () => q("select public.log_app_error('{}'::jsonb)"))), "42501");
+  await q("insert into public.admins (user_id) values ($1) on conflict do nothing", [B]);
+  let [{ e }] = await as(B, () => q("select public.admin_errors('open') e"));
+  const g = e.find((x) => x.fingerprint === "abcdef1234");
+  assert.equal(g.count, 3);
+  assert.equal((await as(B, () => q("select public.admin_counts() c")))[0].c.errors >= 1, true);
+  await as(B, () => q("select public.admin_resolve_error('abcdef1234', true)"));
+  [{ e }] = await as(B, () => q("select public.admin_errors('open') e"));
+  assert.ok(!e.some((x) => x.fingerprint === "abcdef1234"));
+  await log(); // it happens again → open again
+  [{ e }] = await as(B, () => q("select public.admin_errors('open') e"));
+  assert.equal(e.find((x) => x.fingerprint === "abcdef1234").count, 4);
+  assert.equal(await code(as(A, () => q("select public.admin_errors()"))), "42501");
+  assert.equal(await code(as(A, () => q("select * from public.app_errors"))), "42501");
+  await q("delete from public.admins"); await q("delete from public.app_errors");
+});

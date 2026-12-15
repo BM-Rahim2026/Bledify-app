@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui";
 import { ADMIN_LOAD_ERROR } from "@/components/admin/AdminUI";
 import type { DictKey } from "@/lib/i18n/dict";
 
-type Counts = { applications: number; review_queue: number; reports: number; refunds: number; offers: number; access_requests: number };
+type Counts = { applications: number; review_queue: number; reports: number; refunds: number; offers: number; access_requests: number; errors: number };
 type Item = { href: string; key: DictKey; icon: string; badge?: keyof Counts };
 const GROUPS: { key: DictKey; items: Item[] }[] = [
   { key: "adm_g_overview", items: [{ href: "/admin", key: "adm_nav_dashboard", icon: "grid" }] },
@@ -35,6 +35,7 @@ const GROUPS: { key: DictKey; items: Item[] }[] = [
     { href: "/admin/banners", key: "adm_nav_banners", icon: "sun" },
   ] },
   { key: "adm_g_system", items: [
+    { href: "/admin/errors", key: "adm_nav_errors", icon: "shield", badge: "errors" },
     { href: "/admin/journal", key: "adm_nav_journal", icon: "map" },
     { href: "/admin/settings", key: "adm_nav_settings", icon: "home" },
   ] },

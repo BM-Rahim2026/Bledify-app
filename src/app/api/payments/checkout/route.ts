@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminSupabase, serverSupabase } from "@/lib/supabase/server";
+import { reportError } from "@/lib/server/errors";
 import { siteOrigin, startPayment, syncCheckout, type CardType } from "@/lib/server/payments";
 
 // Pay (or retry paying) an unpaid order from "Mes commandes"; also used on return from the payment page
@@ -21,7 +22,8 @@ export async function POST(req: NextRequest) {
     const card: CardType = b.card_type === "cib" ? "cib" : "edahabia";
     const url = await startPayment(db, o, origin, b.lang === "ar" ? "ar" : "fr", card);
     return NextResponse.json({ checkout_url: url });
-  } catch {
+  } catch (e) {
+    await reportError({ source: "api", message: `checkout: ${e instanceof Error ? e.message : String(e)}`, stack: e instanceof Error ? e.stack : "", path: "/api/payments/checkout" });
     return NextResponse.json({ error: "payments_unavailable" }, { status: 503 });
   }
 }

@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { useI18n } from "@/lib/i18n";
 import { Logo } from "@/components/Logo";
+import { sendClientError } from "@/components/ErrorReporter";
 
 /** Shown when a page fails; "Réessayer" renders it again. */
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const { t } = useI18n();
-  useEffect(() => { console.error(error); }, [error]);
+  useEffect(() => { console.error(error); sendClientError(error); }, [error]);
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-ivory px-6 text-center">
       <Logo height={32} />

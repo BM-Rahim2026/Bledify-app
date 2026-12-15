@@ -153,6 +153,15 @@ https://claude.ai/artifact/27UBTGXDXnza87jbCa87r8
   long lists page by 100 (0029: `admin_orders/shops/products/customers/reviews/reports(..., p_offset)`, stable
   order created_at + id; `useAdminList` + `LoadMore` in AdminUI, `reload` refreshes every page shown). Branded `not-found.tsx` / `error.tsx`; security headers in `next.config.ts`.
 
+## Error monitoring (0030, in-house)
+- `app_errors` grouped by fingerprint (source + normalized message + first stack frame + path), count, last seen,
+  resolved (reopens when it happens again); written only by `log_app_error` (service role) via
+  `src/lib/server/errors.ts` `reportError()` (query strings stripped, never throws).
+- Sources: `src/instrumentation.ts` `onRequestError` (uncaught server errors; redirects / not-found skipped),
+  `/api/errors` (browser: `ErrorReporter` in the root layout, `error.tsx`, `global-error.tsx`; 8 KB max, 20/min/IP,
+  noise filtered), and caught failures in `/api/orders`, `/api/payments/checkout`, AI routes (source `api`).
+- `/admin/errors` (`admin_errors`, `admin_resolve_error`), badge + team morning email count `errors` (`todo_counts`).
+
 ## Payments (marketplace, 0010)
 - Bledify collects every payment (escrow), then pays the shop. Per product: `pay_cod`, `pay_card`,
   `deposit_pct` (online deposit for made-to-order items). `place_order(..., p_payment_method)` computes

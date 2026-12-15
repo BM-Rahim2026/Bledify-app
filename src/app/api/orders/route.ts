@@ -1,6 +1,7 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import { adminSupabase, serverSupabase } from "@/lib/supabase/server";
 import { errorKey } from "@/lib/orders";
+import { reportError } from "@/lib/server/errors";
 import { notifyShop, paymentMode, siteOrigin, startPayment, type CardType } from "@/lib/server/payments";
 import type { Lang } from "@/lib/i18n/dict";
 
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
   if (error) {
     const key = errorKey(error);
     const status = error.code === "P0409" ? 409 : error.code === "P0429" ? 429 : error.code === "P0002" ? 404 : error.code === "22023" ? 422 : 500;
+    if (status === 500) after(() => reportError({ source: "api", message: `place_order: ${error.message}`, path: "/api/orders", userId: auth.user.id }));
     return NextResponse.json({ error: key === "error" && status === 422 ? "required" : key }, { status });
   }
 
@@ -57,6 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ...body, checkout_url: url }, { status: 201 });
     } catch (e) {
       console.error("payment start failed", e);
+      after(() => reportError({ source: "api", message: `payment start failed: ${e instanceof Error ? e.message : String(e)}`, stack: e instanceof Error ? e.stack : "", path: "/api/orders" }));
       // the order stays unpaid (hidden from the shop); the buyer can retry from "Mes commandes"
       return NextResponse.json({ ...body, payment_error: true }, { status: 201 });
     }

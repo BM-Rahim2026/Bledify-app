@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { reportError } from "@/lib/server/errors";
 import { serverSupabase } from "@/lib/supabase/server";
 
 export const AI_MODEL = "claude-opus-5-5";
@@ -39,12 +40,17 @@ export async function aiGate(): Promise<Gate> {
 /** Maps SDK errors to a user-facing i18n key. */
 export function aiErrorResponse(e: unknown) {
   if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "ai_busy" }, { status: 429 });
-  if (e instanceof Anthropic.AuthenticationError) return NextResponse.json({ error: "ai_not_configured" }, { status: 503 });
+  if (e instanceof Anthropic.AuthenticationError) {
+    after(() => reportError({ source: "api", message: "AI key refused (check ANTHROPIC_API_KEY)", path: "/api/ai" }));
+    return NextResponse.json({ error: "ai_not_configured" }, { status: 503 });
+  }
   if (e instanceof Anthropic.APIError) {
     console.error("[ai] API error", e.status, e.message);
+    after(() => reportError({ source: "api", message: `AI API ${e.status ?? ""}: ${e.message}`, path: "/api/ai" }));
     return NextResponse.json({ error: "error" }, { status: 502 });
   }
   console.error("[ai] error", e);
+  after(() => reportError({ source: "api", message: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : "", path: "/api/ai" }));
   return NextResponse.json({ error: "error" }, { status: 500 });
 }
 

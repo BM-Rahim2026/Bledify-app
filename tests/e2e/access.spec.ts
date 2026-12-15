@@ -38,6 +38,9 @@ test("an account without an invitation is sent back to the invitation page", asy
   await page.getByLabel("E-mail").fill(USERS.outsider);
   await page.getByLabel("Mot de passe").fill("e2e-password");
   await page.getByRole("button", { name: "Se connecter" }).click();
+  // the login lands on the invitation page (no access yet)…
+  await expect(page).toHaveURL(/\/invite\?reason=no_access/);
+  // …and so does any other page
   await page.goto("/explore");
   await expect(page).toHaveURL(/\/invite\?reason=no_access/);
   await expect(page.getByText("Ce compte n'a pas encore d'invitation.")).toBeVisible();

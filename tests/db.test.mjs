@@ -383,7 +383,7 @@ test("subcategories: must belong to the category; filter; same list as src/lib/c
   assert.equal(await code(q("update public.products set category='home' where id=$1", [p1])), "23514"); // trad_cakes is not a home subcategory
   const [{ r }] = await as(B, () => q("select public.public_products(p_category=>'food', p_sub=>'trad_cakes') r"));
   assert.ok(r.some((x) => x.id === p1 && x.subcategory === "trad_cakes"));
-  const [{ r: none }] = await as(B, () => q("select public.public_products(p_category=>'food', p_sub=>'breads') r"));
+  const [{ r: none }] = await as(B, () => q("select public.public_products(p_category=>'food', p_sub=>'chocolate') r"));
   assert.ok(!none.some((x) => x.id === p1));
   const fs = await import("node:fs");
   const src = fs.readFileSync(new URL("../src/lib/categories.ts", import.meta.url), "utf8");
@@ -398,7 +398,7 @@ test("subcategories: must belong to the category; filter; same list as src/lib/c
 
 test("sellers by subcategory: shops with their matching products only", { skip }, async () => {
   await q("update public.products set category='food', subcategory='trad_cakes', active=true where id=$1", [p1]);
-  await q("update public.products set category='food', subcategory='breads', active=true where id=$1", [p2]);
+  await q("update public.products set category='food', subcategory='jams_sweets', active=true where id=$1", [p2]);
   const [{ r }] = await as(B, () => q("select public.public_sellers('food','trad_cakes') r"));
   const mine = r.find((s) => s.slug === "shop-a");
   assert.ok(mine);
@@ -813,7 +813,7 @@ test("masked: visitors and accounts without an invitation get no data", { skip }
 });
 
 test("no ready meals: removed subcategories are refused", { skip }, async () => {
-  for (const [cat, sub] of [["food", "dishes"], ["food", "catering"], ["food", "savory"], ["fashion", "tailoring"], ["occasions", "event_decor"]]) {
+  for (const [cat, sub] of [["food", "dishes"], ["food", "catering"], ["food", "savory"], ["fashion", "tailoring"], ["occasions", "event_decor"], ["food", "breads"], ["terroir", "produce"], ["terroir", "eggs"]]) {
     assert.equal(await code(as(A, () => q("insert into public.products (shop_id,name,price_dzd,category,subcategory) values ($1,'X',500,$2,$3)", [shopA, cat, sub]))), "23514", sub);
   }
   const [{ id }] = await as(A, () => q("insert into public.products (shop_id,name,price_dzd,category,subcategory) values ($1,'Makrout',900,'food','trad_cakes') returning id", [shopA]));

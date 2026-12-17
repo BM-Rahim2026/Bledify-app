@@ -50,9 +50,9 @@ export default async function HomePage() {
   return (
     <div className="min-h-dvh bg-ivory">
       <PublicHeader tagline />
-      <div className="mx-auto max-w-6xl md:px-4 md:pt-4"><HeroCarousel banners={slides} /></div>
+      <div className="mx-auto max-w-6xl px-4 pt-4"><HeroCarousel banners={slides} /></div>
 
-      <main className="mx-auto max-w-6xl space-y-9 px-4 pt-7">
+      <main className="mx-auto max-w-6xl space-y-10 px-4 pt-8 md:space-y-14">
         <section>
           <SectionTitle title={t("shop_by_category")} href="/categories" linkLabel={t("see_all")} />
           <CategoryGrid fallback={fallback} />
@@ -61,7 +61,7 @@ export default async function HomePage() {
         {nearby.length ? (
           <section>
             <SectionTitle title={t("nearby_title")} href="/explore" linkLabel={t("see_all")} />
-            <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-3">
+            <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-3">
               {nearby.map((s) => <ShopCard key={s.slug} s={s} />)}
             </div>
           </section>
@@ -81,7 +81,7 @@ export default async function HomePage() {
         {home.shops.length ? (
           <section>
             <SectionTitle title={t("shops_title")} />
-            <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-3">
+            <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-3">
               {home.shops.map((s) => <ShopCard key={s.slug} s={s} />)}
             </div>
           </section>

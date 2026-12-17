@@ -19,11 +19,10 @@ export type ShopCardData = {
 export function ShopCard({ s }: { s: ShopCardData }) {
   const { t, lang } = useI18n();
   return (
-    <Link href={`/s/${s.slug}`} className="group block w-72 shrink-0 overflow-hidden rounded-3xl border border-line bg-surface shadow-sm transition hover:shadow-md sm:w-80">
-      <div className="relative h-36 bg-sand">
+    <div className="group relative block snap-start w-72 shrink-0 overflow-hidden rounded-3xl border border-line bg-surface shadow-sm transition hover:shadow-md sm:w-80">
+      <div className="relative h-36 overflow-hidden bg-sand">
         {s.cover ? <Image src={s.cover} alt="" fill sizes="320px" className="object-cover transition duration-500 group-hover:scale-105" /> : null}
         <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-        {s.id ? <FavoriteButton kind="shop" id={s.id} size="sm" className="absolute end-3 top-3" /> : null}
         {s.distance_km != null ? (
           <span className="absolute start-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-semibold text-ink shadow">
             <Icon name="map" className="h-3.5 w-3.5 text-accent" />{s.distance_km < 15 ? t("dist_same") : t("dist_km", { n: s.distance_km })}
@@ -34,7 +33,7 @@ export function ShopCard({ s }: { s: ShopCardData }) {
         </span>
       </div>
       <div className="p-4">
-        <p className="flex items-center gap-1.5 font-semibold"><span className="truncate">{s.name}</span>{s.verified ? <VerifiedBadge compact /> : null}</p>
+        <p className="flex items-center gap-1.5 font-semibold"><Link href={`/s/${s.slug}`} className="truncate after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand">{s.name}</Link>{s.verified ? <VerifiedBadge compact /> : null}</p>
         <p className="text-xs text-muted">{wilayaLabel(s.wilaya, lang).replace(/^\d+ - /, "")} · {s.product_count === 1 ? t("products_count_one") : t("products_count", { n: s.product_count })}</p>
         {s.review_count ? <div className="mt-1"><RatingSummary rating={s.rating} count={s.review_count} /></div> : null}
         <p className="mt-2 line-clamp-2 text-sm text-muted">{s.description}</p>
@@ -44,6 +43,7 @@ export function ShopCard({ s }: { s: ShopCardData }) {
           </p>
         ) : null}
       </div>
-    </Link>
+      {s.id ? <FavoriteButton kind="shop" id={s.id} size="sm" className="absolute end-3 top-3 z-10" /> : null}
+    </div>
   );
 }

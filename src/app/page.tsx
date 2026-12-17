@@ -40,8 +40,7 @@ async function getNearby(loc: Loc | null): Promise<ShopCardData[]> {
 }
 
 export default async function HomePage() {
-  const loc = await getLocation();
-  const [{ t, lang }, home, offers, banners, nearby] = await Promise.all([getT(), getHome(), getOffers(), getBanners(), getNearby(loc)]);
+  const [{ t, lang }, home, offers, banners, nearby] = await Promise.all([getT(), getHome(), getOffers(), getBanners(), getLocation().then(getNearby)]);
   const slides: HeroSlide[] = banners.map((b) => ({
     key: String(b.id), image: b.image, href: b.href,
     title: lang === "ar" ? b.title_ar : b.title_fr, sub: lang === "ar" ? b.sub_ar : b.sub_fr,

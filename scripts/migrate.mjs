@@ -5,6 +5,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
 
+// Preview builds may inherit a shared database URL. Opt in only with an isolated database.
+if (process.env.VERCEL_ENV === "preview" && process.env.ALLOW_PREVIEW_MIGRATIONS !== "1") {
+  console.log("[migrate] preview — skipping database migrations");
+  process.exit(0);
+}
+
 const url = process.env.POSTGRES_URL_NON_POOLING || process.env.DATABASE_URL || process.env.POSTGRES_URL;
 if (!url) {
   console.log("[migrate] no database URL set — skipping migrations");

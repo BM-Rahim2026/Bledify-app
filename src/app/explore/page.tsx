@@ -29,28 +29,30 @@ export default async function Explore({ searchParams }: PageProps<"/explore">) {
   const sub = subs.includes(one(sp.sub)) ? one(sp.sub) : "";
   // with a subcategory, results are grouped by shop unless "all products" is chosen
   const view = sub && one(sp.view) !== "products" ? "shops" : "products";
-  const offers = await getOffers();
+  const [offers, { t, lang }, loc, db] = await Promise.all([
+    getOffers(), getT(), getLocation(), isConfigured ? serverSupabase() : null,
+  ]);
   const offer = offers.find((o) => o.slug === one(sp.collection));
   const collection = offer ? offer.slug : "";
   const requested = Number(one(sp.n));
   const page = view === "products" && Number.isSafeInteger(requested) && requested > 0 && requested * PAGE <= 2147483647 ? requested : 1;
   const offset = (page - 1) * PAGE;
   const filters: ExploreFilters = { category, sub, collection, view };
-  const { t, lang } = await getT();
-  const loc = await getLocation();
   const near = loc?.code ?? null;
   const nearW = near ? WILAYAS.find((x) => x.code === near) : undefined;
 
-  const db = isConfigured ? await serverSupabase() : null;
   const shared = { p_q: q || null, p_near: near, p_tag: collection || null };
-  const result = !db ? null : view === "shops"
-    ? await db.rpc("public_sellers", { ...shared, p_category: category, p_sub: sub })
-    : await db.rpc("public_products", { ...shared, p_category: category || null, p_sub: sub || null, p_limit: PAGE + 1, p_offset: offset });
+  const results = !db ? null : view === "shops"
+    ? db.rpc("public_sellers", { ...shared, p_category: category, p_sub: sub })
+    : db.rpc("public_products", { ...shared, p_category: category || null, p_sub: sub || null, p_limit: PAGE + 1, p_offset: offset });
+  const [result, totals] = await Promise.all([
+    results,
+    db && category ? db.rpc("subcategory_counts", { p_category: category }) : null,
+  ]);
   const failed = !result || !!result.error;
   const sellers: SellerResult[] = view === "shops" ? result?.data ?? [] : [];
   const items: ProductCardData[] = view === "products" ? result?.data ?? [] : [];
-  const counts: Record<string, number> = isConfigured && category
-    ? ((await (await serverSupabase()).rpc("subcategory_counts", { p_category: category })).data ?? {}) : {};
+  const counts: Record<string, number> = totals?.data ?? {};
   // subcategories with products first, then the others (still clickable)
   const subOrder = [...subs].sort((a, b) => Number(!counts[a]) - Number(!counts[b]));
   const more = items.length > PAGE;

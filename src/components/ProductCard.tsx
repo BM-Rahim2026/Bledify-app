@@ -18,26 +18,31 @@ export function ProductCard({ p, priority = false }: { p: ProductCardData; prior
 
   return (
     <div className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
-      <Link href={`/p/${p.id}`} className={`relative block aspect-square overflow-hidden ${CAT_TINT[p.category] ?? "bg-stone-100"}`}>
+      <div className="relative">
+        <Link aria-label={p.name} href={`/p/${p.id}`} className={`relative block aspect-square overflow-hidden ${CAT_TINT[p.category] ?? "bg-stone-100"}`}>
         {p.image ? (
           <Image src={p.image} alt={p.name} fill priority={priority} sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className="object-cover transition duration-500 group-hover:scale-105" />
         ) : null}
+        </Link>
         <FavoriteButton kind="product" id={p.id} size="sm" className="absolute end-2 top-2" />
-      </Link>
+      </div>
       <div className="flex flex-1 flex-col p-2.5">
         <Link href={`/p/${p.id}`} className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{p.name}</Link>
         <p className="mt-1 text-base font-bold text-brand">{formatDZD(p.price_dzd)}</p>
         {p.review_count ? <RatingSummary rating={p.rating} count={p.review_count} compact /> : null}
-        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><span className="truncate">{t("by_maker", { name: p.shop_name })}</span>{p.shop_verified ? <VerifiedBadge compact /> : null}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Link href={`/s/${p.shop_slug}`} className="truncate hover:underline">{t("by_maker", { name: p.shop_name })}</Link>{p.shop_verified ? <VerifiedBadge compact /> : null}</p>
         <p className="mb-2 flex items-center gap-1 truncate text-xs text-muted"><Icon name="map" className="h-3.5 w-3.5 shrink-0 text-gold" />{wilaya}</p>
+        {p.stock != null && p.stock > 0 && p.stock <= 3 ? (
+          <p className="mb-2 text-xs font-semibold text-amber-900">{lang === "ar" ? `المتبقي في المخزون ${p.stock}` : `Stock restant · ${p.stock}`}</p>
+        ) : null}
         {p.stock === 0 ? (
-          <span className="mt-auto inline-flex min-h-9 items-center justify-center rounded-xl bg-stone-100 px-1.5 py-1.5 text-[12.5px] font-semibold text-muted">{t("sold_out")}</span>
+          <span className="mt-auto inline-flex min-h-11 items-center justify-center rounded-xl bg-stone-100 px-1.5 py-1.5 text-[12.5px] font-semibold text-muted">{t("sold_out")}</span>
         ) : (
         <button
           type="button"
           onClick={() => { addToCart(p.shop_slug, p.id); setAdded(true); setTimeout(() => setAdded(false), 1600); }}
-          className={`mt-auto inline-flex min-h-9 items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[12.5px] font-semibold leading-tight transition ${added ? "bg-ok text-white" : "bg-brand text-white hover:bg-brand-dark"}`}
+          className={`mt-auto inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[12.5px] font-semibold leading-tight transition ${added ? "bg-ok text-white" : "bg-brand text-white hover:bg-brand-dark"}`}
         >
           <Icon name={added ? "check" : "cart"} className="h-4 w-4 shrink-0" />
           <span>{added ? t("added") : t("add_to_cart_long")}</span>

@@ -25,10 +25,10 @@ export function PublicNav() {
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur md:hidden">
         <ul className="grid grid-cols-5">
           {ITEMS.map((n) => {
-            const active = n.href === "/" ? path === "/" : path.startsWith(n.href);
+            const active = n.href === "/" ? path === "/" : path === n.href || path.startsWith(`${n.href}/`);
             return (
               <li key={n.key}>
-                <Link href={n.href} className={`relative flex flex-col items-center gap-0.5 whitespace-nowrap px-0.5 py-2 text-[11px] font-semibold ${active ? "text-brand" : "text-muted"}`}>
+                <Link aria-current={active ? "page" : undefined} href={n.href} className={`relative flex flex-col items-center gap-0.5 whitespace-nowrap px-0.5 py-2 text-[11px] font-semibold ${active ? "text-brand" : "text-muted"}`}>
                   {active ? <span className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-brand" /> : null}
                   <span className="relative">
                     <Icon name={n.icon} className="h-6 w-6" fill={active && n.icon === "home" ? "currentColor" : "none"} />

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { useI18n } from "@/lib/i18n";
@@ -25,7 +25,7 @@ async function fetchCounts(): Promise<Record<string, number>> {
 }
 
 function OrdersInner() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const router = useRouter();
   const params = useSearchParams();
   const tab = (params.get("status") as (typeof TABS)[number]) || "all";
@@ -34,7 +34,12 @@ function OrdersInner() {
   const [more, setMore] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
+  const request = useRef(0);
+  const [failed, setFailed] = useState<number | null>(null);
   const load = useCallback(async (offset = 0) => {
+    const current = ++request.current;
+    setFailed(null);
+    if (!offset) { setOrders(null); setMore(false); }
     let query = supabase().from("orders_view").select("*").order("created_at", { ascending: false }).range(offset, offset + PAGE - 1);
     if (tab === "new") query = query.in("status", ["new", "pending"]);
     else if (tab === "confirmed") query = query.in("status", ["confirmed", "ready"]);
@@ -46,7 +51,9 @@ function OrdersInner() {
       if (ph) ors.push(`phone.eq.${ph}`);
       query = query.or(ors.join(","));
     }
-    const { data } = await query;
+    const { data, error } = await query;
+    if (current !== request.current) return;
+    if (error) { setFailed(offset); return; }
     const rows = (data ?? []) as Order[];
     setOrders((cur) => (offset === 0 ? rows : [...(cur ?? []), ...rows]));
     setMore(rows.length === PAGE);
@@ -56,13 +63,13 @@ function OrdersInner() {
 
   useEffect(() => {
     const id = setTimeout(() => { void load(0); }, q ? 250 : 0);
-    return () => clearTimeout(id);
+    return () => { clearTimeout(id); request.current++; };
   }, [load, q]);
   useEffect(() => { fetchCounts().then(setCounts); }, []);
 
   function onChange(o: Order) {
     setOrders((cur) => (cur ?? []).map((x) => (x.id === o.id ? o : x))
-      .filter((x) => tab === "all" || x.id !== o.id || x.status === tab || (tab === "new" && x.status === "pending")));
+      .filter((x) => tab === "all" || x.id !== o.id || x.status === tab || (tab === "confirmed" && x.status === "ready") || (tab === "new" && x.status === "pending")));
     void loadCounts();
   }
 
@@ -89,10 +96,14 @@ function OrdersInner() {
             🖨 {t("print_labels_confirmed")} ({confirmedIds.length})
           </Link>
         ) : null}
-        {orders === null ? <div className="py-10 text-center"><Spinner /></div>
+        {failed !== null && <div role="alert" className="text-danger">
+          {lang === "ar" ? "تعذّر تحميل الطلبات." : "Impossible de charger les commandes."}{" "}
+          <button type="button" className="underline" onClick={() => void load(failed)}>{lang === "ar" ? "إعادة المحاولة" : "Réessayer"}</button>
+        </div>}
+        {failed === 0 ? null : orders === null ? <div className="py-10 text-center"><Spinner /></div>
           : orders.length === 0 ? <Empty>{t("no_orders")}</Empty>
           : orders.map((o) => <OrderCard key={o.id} order={o} onChange={onChange} />)}
-        {more ? <Button variant="secondary" className="w-full" onClick={() => load(orders?.length ?? 0)}>{t("load_more")}</Button> : null}
+        {failed === null && more ? <Button variant="secondary" className="w-full" onClick={() => load(orders?.length ?? 0)}>{t("load_more")}</Button> : null}
       </div>
     </>
   );

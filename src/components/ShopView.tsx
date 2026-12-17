@@ -1,4 +1,5 @@
 "use client";
+import { MAX_ORDER_LINES, orderLimitMessage } from "@/lib/orderLimits";
 import Image from "next/image";
 import { Icon } from "@/components/Icon";
 import Link from "next/link";
@@ -39,6 +40,7 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
   const user = useSession();
   const path = usePathname();
   const router = useRouter();
+  const [adjusted, setAdjusted] = useState(false);
   const [cart, setCartState] = useState<Cart>({});
   const [f, setF] = useState({ name: "", phone: "", wilaya: "", commune: "", address: "", type: "home" as "home" | "desk", note: "" });
   const [busy, setBusy] = useState(false);
@@ -61,7 +63,10 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
       if (!p || p.stock === 0) return [];
       return [[id, p.stock == null ? n : Math.min(n, p.stock)]];
     }));
-    queueMicrotask(() => setCartState(valid));
+    queueMicrotask(() => {
+      setAdjusted(Object.entries(saved).some(([id, n]) => n !== valid[id]));
+      setCartState(valid);
+    });
   }, [shop.slug, shop.products]);
 
   // prefill from the account
@@ -104,6 +109,10 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
   const fee = q ? (q.off ? 0 : f.type === "desk" ? q.desk : q.home) : 0;
   const payLines = lines.map((p) => ({ price_dzd: p.price_dzd, qty: cart[p.id], pay_cod: p.pay_cod, pay_card: p.pay_card, deposit_pct: p.deposit_pct }));
   const allowed = allowedMethods(payLines);
+  const issue = lines.length > MAX_ORDER_LINES ? orderLimitMessage(lang)
+    : !allowed.cod && !allowed.card
+      ? (lang === "ar" ? "لا توجد طريقة دفع مشتركة. اطلب هذه المنتجات بشكل منفصل." : "Aucun moyen de paiement commun. Commandez ces produits séparément.")
+      : null;
   const method: PayMethod = payPick === "card" ? (allowed.card ? "card" : "cod") : (allowed.cod ? "cod" : "card");
   const split = splitPayment(payLines, q && !q.off ? fee : 0, method);
   const payBlocked = split.online > 0 && !paymentsOn;
@@ -114,6 +123,7 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
     e.preventDefault();
     setErr(null);
     if (!lines.length) { setErr(t("cart_empty")); return; }
+    if (issue) { setErr(issue); return; }
     if (!normalizePhone(f.phone)) { setErr(t("err_phone")); return; }
     if (q?.off) { setErr(t("err_no_delivery")); return; }
     if (payBlocked) { setErr(t("pay_online_unavailable")); return; }
@@ -130,7 +140,7 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
       });
       const body = await res.json();
       if (!res.ok) {
-        setErr(t((body.error as DictKey) || "error"));
+        setErr(body.error === "order_limit" ? orderLimitMessage(lang) : t((body.error as DictKey) || "error"));
         if (body.error === "err_out_of_stock") router.refresh(); // reload pieces left; the cart is capped again
         return;
       }
@@ -236,13 +246,15 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
           <aside id="order" className="mt-10 scroll-mt-20 md:mt-0">
             <div className="space-y-4 md:sticky md:top-20">
               <h2 className="font-display text-2xl">{t("cart")}</h2>
+              {adjusted && <p role="status" className="text-sm text-amber-900">{lang === "ar" ? "تغيّر المخزون. راجع المنتجات والكميات قبل تأكيد الطلب." : "Le stock a changé. Vérifiez les articles et quantités avant de confirmer."}</p>}
+              {issue && <p role="alert" className="text-sm text-danger">{issue}</p>}
               <Card className="space-y-1.5 text-sm">
                 {lines.length ? lines.map((p) => (
                   <div key={p.id} className="flex justify-between gap-2"><span className="truncate">{p.name} ×{cart[p.id]}</span><span className="shrink-0 whitespace-nowrap">{formatDZD(p.price_dzd * cart[p.id])}</span></div>
                 )) : <p className="text-muted">{t("cart_empty")}</p>}
                 <div className="flex justify-between text-muted"><span>{t("delivery_fee")} ({t(f.type)})</span><span>{q ? (q.off ? "—" : formatDZD(fee)) : t("delivery_from", { price: formatDZD(minFee(shop)) })}</span></div>
                 {q?.days_min != null && q.days_max != null && !q.off ? <p className="text-xs text-muted">{t("delivery_days", { min: q.days_min, max: q.days_max })}</p> : null}
-                {lines.length && split.online > 0 ? (
+                {!issue && lines.length && split.online > 0 ? (
                   <div className="space-y-1 rounded-xl bg-gold-soft/50 p-2.5">
                     <div className="flex justify-between font-semibold"><span>{t("pay_now_amount")}</span><span className="whitespace-nowrap">{formatDZD(split.online)}</span></div>
                     <div className="flex justify-between text-muted"><span>{t("pay_on_delivery_amount")}</span><span className="whitespace-nowrap">{formatDZD(split.cod)}</span></div>
@@ -345,7 +357,7 @@ export function ShopView({ shop, paymentsOn = false }: { shop: PublicShop; payme
                   <Field label={`${t("note")} (${t("optional")})`}><Textarea rows={2} maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
                   {err ? <p className="rounded-xl bg-rose-50 p-3 text-sm text-danger" role="alert">{err}</p> : null}
                   <Link href="/confiance" className="block text-center text-xs text-muted underline">{t("order_consent")}</Link>
-                  <Button type="submit" className="w-full text-lg" disabled={busy || redirecting || Boolean(q?.off) || payBlocked}>
+                  <Button type="submit" className="w-full text-lg" disabled={!!issue || busy || redirecting || Boolean(q?.off) || payBlocked}>
                     {redirecting ? t("pay_redirecting") : busy ? t("sending") : split.online > 0 ? t("pay_and_order", { amount: formatDZD(split.online) }) : `${t("place_order")} · ${formatDZD(subtotal + fee)}`}
                   </Button>
                 </form>

@@ -1,3 +1,4 @@
+import { MAX_ORDER_LINES } from "@/lib/orderLimits";
 import { NextResponse, after, type NextRequest } from "next/server";
 import { adminSupabase, serverSupabase } from "@/lib/supabase/server";
 import { errorKey } from "@/lib/orders";
@@ -25,10 +26,14 @@ export async function POST(req: NextRequest) {
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return NextResponse.json({ error: "error" }, { status: 400 }); }
+  if (!b || !Array.isArray(b.items) || !b.items.length) {
+    return NextResponse.json({ error: "required" }, { status: 422 });
+  }
+  if (b.items.length > MAX_ORDER_LINES) {
+    return NextResponse.json({ error: "order_limit" }, { status: 422 });
+  }
   const str = (k: string, max = 200) => String(b[k] ?? "").slice(0, max);
-  const items = Array.isArray(b.items)
-    ? b.items.slice(0, 30).map((i: { product_id?: unknown; quantity?: unknown }) => ({ product_id: String(i?.product_id ?? ""), quantity: Number(i?.quantity) || 0 }))
-    : [];
+  const items = b.items.map((i: { product_id?: unknown; quantity?: unknown }) => ({ product_id: String(i?.product_id ?? ""), quantity: Number(i?.quantity) || 0 }));
   const method = str("payment_method", 10) === "card" ? "card" : "cod";
   const card: CardType = str("card_type", 10) === "cib" ? "cib" : "edahabia";
   const lang: Lang = str("lang", 2) === "ar" ? "ar" : "fr";

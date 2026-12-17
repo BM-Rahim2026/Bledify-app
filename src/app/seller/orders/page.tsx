@@ -13,8 +13,9 @@ import type { DictKey } from "@/lib/i18n/dict";
 
 const PAGE = 30;
 
-async function fetchCounts(): Promise<Record<string, number>> {
-  const { data } = await supabase().rpc("seller_stats");
+async function fetchCounts(): Promise<Record<string, number> | null> {
+  const { data, error } = await supabase().rpc("seller_stats");
+  if (error || !data) return null;
   const b = (data?.by_status ?? {}) as Record<string, number>;
   const g = (k: string) => b[k] ?? 0;
   return {
@@ -32,7 +33,7 @@ function OrdersInner() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [more, setMore] = useState(false);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [counts, setCounts] = useState<Record<string, number> | null | undefined>(undefined);
 
   const request = useRef(0);
   const [failed, setFailed] = useState<number | null>(null);
@@ -59,13 +60,18 @@ function OrdersInner() {
     setMore(rows.length === PAGE);
   }, [tab, q]);
 
-  const loadCounts = useCallback(() => fetchCounts().then(setCounts), []);
+  const countRequest = useRef(0);
+  const loadCounts = useCallback(async () => {
+    const id = ++countRequest.current;
+    const totals = await fetchCounts().catch(() => null);
+    if (id === countRequest.current) setCounts(totals);
+  }, []);
 
   useEffect(() => {
     const id = setTimeout(() => { void load(0); }, q ? 250 : 0);
     return () => { clearTimeout(id); request.current++; };
   }, [load, q]);
-  useEffect(() => { fetchCounts().then(setCounts); }, []);
+  useEffect(() => { queueMicrotask(() => void loadCounts()); }, [loadCounts]);
 
   function onChange(o: Order) {
     setOrders((cur) => (cur ?? []).map((x) => (x.id === o.id ? o : x))
@@ -82,12 +88,19 @@ function OrdersInner() {
       } />
       <div className="space-y-3 p-4">
         <Input type="search" placeholder={t("search_orders")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search_orders")} />
+        {counts === null ? <button className="text-sm underline" onClick={() => void loadCounts()}>{lang === "ar" ? "تعذّر تحميل الأعداد. أعد المحاولة" : "Totaux indisponibles · Réessayer"}</button>
+          : q.trim() && counts ? <p className="text-xs text-muted">{lang === "ar" ? "الأعداد تشمل كل الطلبات قبل البحث" : "Les compteurs incluent toutes les commandes avant recherche."}</p> : null}
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist">
           {TABS.map((k) => (
             <button key={k} role="tab" aria-selected={tab === k}
-              onClick={() => router.replace(k === "all" ? "/seller/orders" : `/seller/orders?status=${k}`)}
+              onClick={() => {
+                const next = new URLSearchParams();
+                if (k !== "all") next.set("status", k);
+                if (q.trim()) next.set("q", q.trim());
+                router.replace(next.size ? `/seller/orders?${next}` : "/seller/orders");
+              }}
               className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold ${tab === k ? "bg-ink text-white" : "border border-line bg-surface text-ink"}`}>
-              {k === "all" ? t("tab_all") : t(`st_${k}` as DictKey)} ({counts[k] ?? 0})
+              {k === "all" ? t("tab_all") : t(`st_${k}` as DictKey)} ({counts ? counts[k] ?? 0 : "—"})
             </button>
           ))}
         </div>

@@ -15,19 +15,35 @@ type Warning = { id: number; level: "warning" | "final"; reason: string; details
 type Stats = { by_status: Record<string, number>; revenue_month_dzd: number; week: number };
 
 export default function Dashboard() {
-  const { t, formatDZD } = useI18n();
+  const { t, lang, formatDZD } = useI18n();
   const { shop } = useSeller();
   const [s, setS] = useState<Stats | null>(null);
   const [products, setProducts] = useState<number | null>(null);
+  const [low, setLow] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const [copied, setCopied] = useState(false);
   const [warnings, setWarnings] = useState<Warning[]>([]);
   const link = shopUrl(shop.slug);
 
   useEffect(() => {
-    supabase().rpc("seller_stats").then(({ data }) => setS(data as Stats));
-    supabase().from("products").select("id", { count: "exact", head: true }).then(({ count }) => setProducts(count ?? 0));
-    supabase().rpc("my_shop_warnings").then(({ data }) => setWarnings((data as Warning[]) ?? []));
-  }, []);
+    let stale = false;
+    const db = supabase();
+    void Promise.all([
+      db.rpc("seller_stats"),
+      db.from("products").select("id", { count: "exact", head: true }),
+      db.from("products").select("id", { count: "exact", head: true }).lte("stock", 3),
+      db.rpc("my_shop_warnings"),
+    ]).then(([stats, total, stock, notices]) => {
+      if (stale) return;
+      setFailed(Boolean(stats.error || total.error || stock.error || notices.error));
+      setS(stats.data as Stats | null);
+      setProducts(total.count);
+      setLow(stock.count);
+      if (!notices.error) setWarnings((notices.data as Warning[]) ?? []);
+    }).catch(() => { if (!stale) setFailed(true); });
+    return () => { stale = true; };
+  }, [attempt]);
 
   const n = (k: string) => s?.by_status?.[k] ?? 0;
   const tiles = [
@@ -77,12 +93,18 @@ export default function Dashboard() {
           </div>
           <p className="mt-2 text-xs opacity-90">{t("share_hint")}</p>
         </div>
+        {failed && <p role="alert">{lang === "ar" ? "تعذّر تحميل بعض البيانات." : "Certaines données sont indisponibles."} <button className="underline" onClick={() => retry((x) => x + 1)}>{lang === "ar" ? "إعادة المحاولة" : "Réessayer"}</button></p>}
+        {low != null && low > 0 && (
+          <Link href="/seller/products?stock=low" className="block rounded-xl bg-gold-soft p-3 font-semibold text-ink">
+            {lang === "ar" ? `منتجات بمخزون 3 أو أقل (${low}) · مراجعة المخزون` : `Stock de 0 à 3 unités (${low}) · Vérifier les produits`}
+          </Link>
+        )}
         <div className="grid grid-cols-2 gap-3">
           {tiles.map((x) => (
             <Link key={x.label} href={x.href}>
               <Card className="h-full">
                 <p className="text-sm text-muted">{x.label}</p>
-                <p className="mt-1 text-2xl font-bold">{s ? x.value : "…"}</p>
+                <p className="mt-1 text-2xl font-bold">{s ? x.value : failed ? "—" : "…"}</p>
               </Card>
             </Link>
           ))}

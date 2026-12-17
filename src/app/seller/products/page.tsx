@@ -12,42 +12,65 @@ import { PostGenerator } from "@/components/ai/PostGenerator";
 import { PageHeader } from "@/components/PageHeader";
 
 type Product = { id: string; name: string; description: string; story: string; price_dzd: number; images: string[]; active: boolean; position: number; category: string; subcategory: string | null; tags: string[]; pay_cod: boolean; pay_card: boolean; deposit_pct: number; stock: number | null; blocked?: boolean; block_reason?: string; seller_active?: boolean };
-const fetchProducts = async () =>
-  ((await supabase().from("products").select("*").order("position").order("created_at")).data ?? []) as Product[];
+const fetchProducts = async () => {
+  const { data, error } = await supabase().from("products").select("*").order("position").order("created_at");
+  return error ? null : (data ?? []) as Product[];
+};
 const blank = { name: "", description: "", story: "", price_dzd: 0, images: [] as string[], active: true, category: "food", subcategory: null as string | null, tags: [] as string[], pay_cod: true, pay_card: true, deposit_pct: 0, stock: null as number | null };
 
 function ProductsInner() {
-  const { t, formatDZD } = useI18n();
+  const { t, lang, formatDZD } = useI18n();
   const { shop, user } = useSeller();
   const params = useSearchParams();
   const [list, setList] = useState<Product[] | null>(null);
   const [edit, setEdit] = useState<(Partial<Product> & typeof blank) | null>(params.get("new") ? { ...blank } : null);
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState("");
+  const uploading = !!progress;
+  const ar = lang === "ar";
+  const [filter, setFilter] = useState(params.get("stock") === "low" ? "low" : "all");
+  const [search, setSearch] = useState("");
+  const [failed, setFailed] = useState(false);
+  const visible = (list ?? []).filter((p) =>
+    p.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()) &&
+    (filter === "all" || (filter === "low" && p.stock != null && p.stock <= 3) ||
+      (filter === "photo" && !p.images.length)));
   const [err, setErr] = useState<string | null>(null);
   const [postFor, setPostFor] = useState<string | null>(null);
 
-  const load = useCallback(() => fetchProducts().then(setList), []);
-  useEffect(() => { fetchProducts().then(setList); }, []);
+  const load = useCallback(async () => {
+    const rows = await fetchProducts();
+    setFailed(rows === null);
+    if (rows) setList(rows);
+  }, []);
+  useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
   async function upload(files: FileList | null) {
-    if (!files?.length || !edit) return;
-    setUploading(true); setErr(null);
+    if (!files?.length || !edit || uploading || busy) return;
+    const batch = Array.from(files).slice(0, 6);
     const urls: string[] = [];
-    for (const f of Array.from(files).slice(0, 6)) {
-      const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-      const { error } = await supabase().storage.from("product-images").upload(path, f, { contentType: f.type, upsert: false });
-      if (error) { setErr(t("error")); continue; }
-      urls.push(supabase().storage.from("product-images").getPublicUrl(path).data.publicUrl);
+    const skipped = Array.from(files).slice(6).map((f) => f.name);
+    setErr(null);
+    for (const [i, file] of batch.entries()) {
+      setProgress(`${t("uploading")} ${i + 1}/${batch.length}`);
+      try {
+        const ext = new Map([["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"]]).get(file.type);
+        if (!ext || !file.size) { skipped.push(file.name); continue; }
+        const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
+        const storage = supabase().storage.from("product-images");
+        const { error } = await storage.upload(path, file, { contentType: file.type, upsert: false });
+        if (error) skipped.push(file.name);
+        else urls.push(storage.getPublicUrl(path).data.publicUrl);
+      } catch { skipped.push(file.name); }
     }
     setEdit((e) => e && { ...e, images: [...e.images, ...urls] });
-    setUploading(false);
+    setProgress("");
+    if (skipped.length) setErr((ar ? "صور لم تُرفع (حتى 6 في كل مرة، JPG أو PNG أو WebP) — " : "Photos non ajoutées (6 par envoi, JPG, PNG ou WebP) — ") + skipped.join(", "));
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!edit) return;
+    if (!edit || uploading || busy) return;
     setBusy(true); setErr(null);
     const row = { name: edit.name, description: edit.description, story: edit.story, price_dzd: edit.price_dzd, images: edit.images, active: edit.active, category: edit.category, subcategory: edit.subcategory && SUBCATEGORIES[edit.category as Category]?.includes(edit.subcategory) ? edit.subcategory : null, pay_cod: edit.pay_cod || !edit.pay_card, pay_card: edit.pay_card || edit.deposit_pct > 0, deposit_pct: edit.deposit_pct, stock: edit.stock };
     const sb = supabase();
@@ -62,7 +85,10 @@ function ProductsInner() {
 
   async function remove(id: string) {
     if (!confirm(t("confirm_delete"))) return;
-    await supabase().from("products").delete().eq("id", id);
+    setBusy(true);
+    const { error } = await supabase().from("products").delete().eq("id", id);
+    setBusy(false);
+    if (error) { setErr(t("error")); return; }
     setEdit(null);
     void load();
   }
@@ -71,9 +97,17 @@ function ProductsInner() {
     <>
       <PageHeader title={t("products")} action={<Button size="sm" onClick={() => setEdit({ ...blank })}>+ {t("add_product")}</Button>} />
       <div className="space-y-3 p-4">
-        {list === null ? <div className="py-10 text-center"><Spinner /></div>
+        <div className="flex flex-wrap gap-2">
+          <Input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Select aria-label={t("products")} value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="all">{t("all")}</option>
+            <option value="low">{ar ? "المخزون 3 أو أقل" : "Stock de 0 à 3"}</option>
+            <option value="photo">{ar ? "بدون صورة" : "Sans photo"}</option>
+          </Select>
+        </div>
+        {failed ? <p role="alert">{t("error")} <button className="underline" onClick={() => void load()}>{ar ? "إعادة المحاولة" : "Réessayer"}</button></p> : list === null ? <div className="py-10 text-center"><Spinner /></div>
           : list.length === 0 ? <Empty>{t("no_products")}</Empty>
-          : list.map((p) => (
+          : !visible.length ? <Empty>{t("no_results")}</Empty> : visible.map((p) => (
             <Card key={p.id} className="flex cursor-pointer items-center gap-3" onClick={() => setEdit({ ...p, active: p.seller_active ?? p.active })}>
               <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-sand">
                 {p.images[0] ? <img src={p.images[0]} alt="" className="h-full w-full object-cover" /> : null}
@@ -91,7 +125,7 @@ function ProductsInner() {
           ))}
       </div>
 
-      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? t("edit_product") : t("add_product")}>
+      <Modal open={!!edit} onClose={() => { if (!uploading && !busy) { setEdit(null); setErr(null); } }} title={edit?.id ? t("edit_product") : t("add_product")}>
         {edit ? (
           <form onSubmit={save} className="max-h-[75dvh] space-y-3 overflow-y-auto">
             <ProductAI
@@ -161,8 +195,8 @@ function ProductsInner() {
                   </div>
                 ))}
                 <label className="flex h-20 w-20 cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-line text-center text-xs text-muted">
-                  {uploading ? t("uploading") : `+ ${t("add_photo")}`}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => upload(e.target.files)} />
+                  {uploading ? <span role="status">{progress}</span> : `+ ${t("add_photo")}`}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" disabled={uploading || busy} onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
                 </label>
               </div>
             </div>
@@ -170,9 +204,9 @@ function ProductsInner() {
               <input type="checkbox" className="h-5 w-5 accent-brand" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />
               {t("active")}
             </label>
-            {err ? <p className="text-sm text-danger">{err}</p> : null}
+            {err ? <p role="alert" className="break-words text-sm text-danger">{err}</p> : null}
             <div className="flex gap-2 pt-2">
-              {edit.id ? <Button type="button" variant="danger" onClick={() => remove(edit.id!)}>{t("delete")}</Button> : null}
+              {edit.id ? <Button type="button" variant="danger" disabled={uploading || busy} onClick={() => remove(edit.id!)}>{t("delete")}</Button> : null}
               {edit.id ? <Button type="button" variant="secondary" onClick={() => setPostFor(edit.id!)}>📣<span className="sr-only">{t("ai_post")}</span></Button> : null}
               <Button type="submit" className="flex-1" disabled={busy || uploading}>{t("save")}</Button>
             </div>

@@ -24,8 +24,10 @@ const DAYS = [7, 30, 90] as const;
 export default function AdminDashboard() {
   const { t, lang, formatDZD } = useI18n();
   const [days, setDays] = useState<(typeof DAYS)[number]>(30);
-  const { data: a } = useAdminRpc<A>("admin_analytics", { p_days: days });
-  const { data: c } = useAdminRpc<Counts>("admin_counts", {});
+  const { data: analytics, error: statsError, reload: retryStats } = useAdminRpc<A>("admin_analytics", { p_days: days });
+  const { data: counts, error: countsError, reload: retryCounts } = useAdminRpc<Counts>("admin_counts", {});
+  const a = statsError ? null : analytics;
+  const c = countsError ? null : counts;
   const num = (n: number) => new Intl.NumberFormat(lang === "ar" ? "ar-DZ-u-nu-latn" : "fr-FR").format(n);
   const pct = (n: number) => `${n} %`;
   const rate = (p: Period, k: "delivered" | "returned") => {
@@ -53,6 +55,15 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      {(statsError || countsError) && (
+        <div role="alert" className="rounded-xl bg-gold-soft p-3">
+          {lang === "ar" ? "تعذّر تحميل بعض بيانات لوحة التحكم." : "Certaines données du tableau de bord sont indisponibles."}{" "}
+          <button type="button" className="font-semibold underline" onClick={() => {
+            if (statsError) void retryStats();
+            if (countsError) void retryCounts();
+          }}>{lang === "ar" ? "إعادة المحاولة" : "Réessayer"}</button>
+        </div>
+      )}
       <Section title={t("adm_todo")}>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
           {todo.map((x) => (
@@ -64,7 +75,7 @@ export default function AdminDashboard() {
         </div>
       </Section>
 
-      {!a ? <div className="py-16 text-center"><Spinner /></div> : (
+      {statsError ? null : !a ? <div className="py-16 text-center"><Spinner /></div> : (
         <div className={`space-y-6 transition-opacity ${a.days !== days ? "opacity-50" : ""}`}>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi label={t("adm_k_gmv")} value={a.current.gmv} prev={a.previous.gmv} format={formatDZD} />

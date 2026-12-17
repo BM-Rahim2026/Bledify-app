@@ -18,8 +18,11 @@ export function useAdminRpc<T>(fn: string, args: Record<string, unknown>) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState(false);
   const key = JSON.stringify(args);
+  const latest = useRef(0);
   const reload = useCallback(async () => {
+    const token = ++latest.current;
     const { data: d, error: e } = await supabase().rpc(fn, JSON.parse(key));
+    if (token !== latest.current) return;
     setError(Boolean(e));
     if (e) window.dispatchEvent(new CustomEvent(ADMIN_LOAD_ERROR, { detail: errText(e) }));
     else setData((d ?? null) as T | null);
@@ -158,7 +161,7 @@ export function DataTable<T>({ rows, cols, rowKey, href, pageSize = 25, filename
   rows: T[]; cols: Col<T>[]; rowKey: (r: T) => string; href?: (r: T) => string; pageSize?: number; filename?: string;
   selectable?: boolean; selected?: Set<string>; onSelect?: (s: Set<string>) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang: csvLang } = useI18n();
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [desc, setDesc] = useState(true);
   const [page, setPage] = useState(0);
@@ -172,12 +175,16 @@ export function DataTable<T>({ rows, cols, rowKey, href, pageSize = 25, filename
   const shown = sorted.slice(p * pageSize, (p + 1) * pageSize);
 
   function exportCsv() {
-    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const esc = (v: unknown) => {
+      const raw = String(v ?? "");
+      const value = typeof v === "string" && /^\s*[=+@-]/.test(raw) ? "'" + raw : raw;
+      return '"' + value.replace(/"/g, '""') + '"';
+    };
     const head = cols.filter((c) => c.csv).map((c) => esc(c.label)).join(";");
     const body = sorted.map((r) => cols.filter((c) => c.csv).map((c) => esc(c.csv!(r))).join(";")).join("\n");
     const blob = new Blob(["﻿" + head + "\n" + body], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = `${filename}-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `${filename}-${sorted.length}-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     URL.revokeObjectURL(a.href);
   }
   const toggle = (id: string) => {
@@ -189,7 +196,7 @@ export function DataTable<T>({ rows, cols, rowKey, href, pageSize = 25, filename
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
         <span>{t("adm_rows", { n: rows.length })}</span>
-        {cols.some((c) => c.csv) ? <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-semibold text-ink"><Icon name="arrow" className="h-3.5 w-3.5 rotate-90" />CSV</button> : null}
+        {cols.some((c) => c.csv) ? <button type="button" disabled={!sorted.length} onClick={exportCsv} className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-semibold text-ink"><Icon name="arrow" className="h-3.5 w-3.5 rotate-90" />CSV · {csvLang === "ar" ? "الصفوف المحمّلة فقط" : "Lignes chargées uniquement"} ({sorted.length})</button> : null}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
         <table className="w-full min-w-[640px] text-sm">
